@@ -1,0 +1,65 @@
+defmodule MapkitJS.MixProject do
+  use Mix.Project
+
+  @version "0.1.0"
+  @source_url "https://github.com/dl-alexandre/mapkit_js"
+
+  def project do
+    [
+      app: :mapkit_js,
+      version: @version,
+      elixir: "~> 1.19",
+      elixirc_paths: elixirc_paths(Mix.env()),
+      start_permanent: Mix.env() == :prod,
+      deps: deps(),
+      description: description(),
+      package: package(),
+      docs: docs(),
+      source_url: @source_url
+    ]
+  end
+
+  def application do
+    [
+      extra_applications: [:logger, :crypto, :public_key],
+      mod: {MapkitJS.Application, []}
+    ]
+  end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
+  defp deps do
+    [
+      {:req, "~> 0.5"},
+      {:jose, "~> 1.11"},
+      {:bypass, "~> 2.1", only: :test},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
+    ]
+  end
+
+  defp description do
+    "Elixir client for Apple MapKit JS (token generation for Apple Maps on the web)."
+  end
+
+  defp package do
+    [
+      licenses: ["MIT"],
+      links: %{"GitHub" => @source_url},
+      files: ~w(lib mix.exs README.md CHANGELOG.md LICENSE .formatter.exs)
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "CHANGELOG.md", "LICENSE"],
+      source_ref: "v#{@version}",
+      groups_for_modules: [
+        Auth: [MapkitJS.Config, MapkitJS.Token, MapkitJS.TokenCache],
+        API: [MapkitJS],
+        Errors: [MapkitJS.Error]
+      ]
+    ]
+  end
+end

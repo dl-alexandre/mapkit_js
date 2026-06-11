@@ -54,4 +54,11 @@ defmodule MapkitJS.TokenTest do
     assert {:error, {:missing_config, :key_id}} =
              Token.generate_jwt(team_id: "T", private_key: TestKey.pem())
   end
+
+  test "generate_jwt/1 returns an error tuple for malformed PEM" do
+    assert {:error, {:token_generation_failed, message}} =
+             Token.generate_jwt(team_id: "TEAM123", key_id: "KEY456", private_key: "not a pem")
+
+    assert is_binary(message)
+  end
 end

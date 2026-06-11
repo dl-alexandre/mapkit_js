@@ -11,7 +11,7 @@ Add to your `mix.exs`:
 ```elixir
 defp deps do
   [
-    {:mapkit_js, "~> 0.1.0"}
+    {:mapkit_js, "~> 0.3.0"}
   ]
 end
 ```

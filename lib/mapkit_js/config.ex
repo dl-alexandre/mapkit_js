@@ -69,18 +69,21 @@ defmodule MapkitJS.Config do
 
   def normalize_origin(origin), do: {:error, Error.invalid_origin(origin)}
 
+  # Cache lookup and signing must see the same file contents even during key rotation.
   @doc false
-  @spec cache_key(t(), String.t()) :: term()
-  def cache_key(%__MODULE__{} = config, origin) do
-    private_key_identity =
-      cond do
-        is_binary(config.private_key) -> {:inline, :crypto.hash(:sha256, config.private_key)}
-        is_binary(config.private_key_path) -> private_key_file_identity(config.private_key_path)
-        true -> nil
-      end
+  @spec signing_config(t()) :: {:ok, t()} | {:error, term()}
+  def signing_config(%__MODULE__{private_key: nil, private_key_path: path} = config)
+      when is_binary(path) do
+    case File.read(path) do
+      {:ok, pem} ->
+        {:ok, %{config | private_key: pem, private_key_path: nil}}
 
-    {config.team_id, config.key_id, origin, config.token_ttl_seconds, private_key_identity}
+      {:error, reason} ->
+        {:error, {:token_generation_failed, :file.format_error(reason) |> to_string()}}
+    end
   end
+
+  def signing_config(%__MODULE__{} = config), do: {:ok, config}
 
   defp normalize_origins(origins) do
     Enum.reduce_while(origins, {:ok, []}, fn origin, {:ok, normalized} ->
@@ -106,27 +109,23 @@ defmodule MapkitJS.Config do
     FunctionClauseError -> :error
   end
 
-  defp private_key_file_identity(path) do
-    case File.read(path) do
-      {:ok, pem} -> {:file, :crypto.hash(:sha256, pem)}
-      {:error, _reason} -> {:unreadable_file, path}
-    end
-  end
-
   defp normalize_url_origin(origin) do
-    case URI.parse(origin) do
-      %URI{
-        scheme: scheme,
-        host: host,
-        port: port,
-        path: path,
-        query: nil,
-        fragment: nil,
-        userinfo: nil
-      }
+    case URI.new(origin) do
+      {:ok,
+       %URI{
+         scheme: scheme,
+         host: host,
+         port: port,
+         path: path,
+         query: nil,
+         fragment: nil,
+         userinfo: nil
+       }}
       when scheme in ["http", "https"] and is_binary(host) and path in [nil, "", "/"] and
              (is_nil(port) or (port > 0 and port <= 65_535)) ->
-        normalize_domain_pattern(host)
+        if String.ends_with?(origin, [":", ":/"]),
+          do: :error,
+          else: normalize_domain_pattern(host)
 
       _ ->
         :error
@@ -135,7 +134,7 @@ defmodule MapkitJS.Config do
 
   defp normalize_domain_pattern("*." <> suffix) do
     with {:ok, domain} <- normalize_domain(suffix),
-         true <- length(String.split(domain, ".")) >= 2 do
+         true <- valid_domain?(domain) do
       {:ok, "*." <> domain}
     else
       _ -> :error
@@ -164,7 +163,7 @@ defmodule MapkitJS.Config do
   end
 
   defp valid_ipv4?(domain) do
-    case :inet.parse_address(String.to_charlist(domain)) do
+    case :inet.parse_ipv4strict_address(String.to_charlist(domain)) do
       {:ok, {_, _, _, _}} -> true
       _ -> false
     end
@@ -173,7 +172,8 @@ defmodule MapkitJS.Config do
   defp valid_domain?(domain) do
     labels = String.split(domain, ".")
 
-    length(labels) >= 2 and Enum.all?(labels, &valid_label?/1)
+    byte_size(domain) <= 253 and length(labels) >= 2 and
+      Regex.match?(~r/[a-z]/, List.last(labels)) and Enum.all?(labels, &valid_label?/1)
   end
 
   defp valid_label?(label) do

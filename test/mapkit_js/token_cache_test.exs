@@ -52,6 +52,25 @@ defmodule MapkitJS.TokenCacheTest do
     assert {:error, %MapkitJS.Error{}} = TokenCache.fetch(origin: "https://example.com/path")
   end
 
+  @tag :tmp_dir
+  test "rotating or removing the key at the same path invalidates the cache", %{tmp_dir: dir} do
+    path = Path.join(dir, "signing.pem")
+    opts = [private_key: nil, private_key_path: path]
+    File.write!(path, TestKey.pem())
+    assert {:ok, first} = TokenCache.fetch(opts)
+
+    replacement = TestKey.pem()
+    File.write!(path, replacement)
+    assert {:ok, second} = TokenCache.fetch(opts)
+    refute first == second
+
+    assert {true, _, _} =
+             JOSE.JWT.verify_strict(JOSE.JWK.from_pem(replacement), ["ES256"], second)
+
+    File.rm!(path)
+    assert {:error, {:token_generation_failed, _}} = TokenCache.fetch(opts)
+  end
+
   test "clear/0 clears the cache" do
     assert {:ok, _token} = TokenCache.fetch()
     assert :ok = TokenCache.clear()

@@ -12,6 +12,7 @@
 - Add the required `scope: "mapkit_js"` claim and reject nonpositive token lifetimes.
 - Key cached tokens to the normalized origin and signing configuration; callback payloads return the same normalized origin as their JWT.
 - Remove the unused Req/Mint/HPAX HTTP dependency chain and declare Jason directly for the demo's JSON response and JWT tests.
+- Restrict the demo listener and token origin to loopback. Reject malformed URL ports, invalid IPv4 addresses and wildcard IP addresses.
 
 ## 0.3.1 (2026-12-18)
 

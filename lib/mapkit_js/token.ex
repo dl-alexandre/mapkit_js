@@ -32,7 +32,9 @@ defmodule MapkitJS.Token do
     generate_jwt_with_expiry(Config.load(opts))
   end
 
-  defp generate_jwt_with_expiry(config) do
+  @doc false
+  @spec generate_jwt_with_expiry(Config.t()) :: {:ok, jwt(), integer()} | {:error, term()}
+  def generate_jwt_with_expiry(%Config{} = config) do
     with {:ok, team_id} <- require_field(config.team_id, :team_id),
          {:ok, key_id} <- require_field(config.key_id, :key_id),
          {:ok, origin} <- Config.normalize_origin(config.origin),

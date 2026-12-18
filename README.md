@@ -70,7 +70,9 @@ mapkit.init({
 
 ## Local Demo
 
-This project includes a local demo page and token server.
+The demo listens on `127.0.0.1` and issues tokens only for that address. For a
+deployed token endpoint, configure the allowed domains on the server. Never
+pass an untrusted request's `Origin` or `Host` header directly to the signer.
 
 Run it with:
 

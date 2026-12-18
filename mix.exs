@@ -33,7 +33,6 @@ defmodule MapkitJS.MixProject do
     [
       {:jose, ">= 1.11.13 and < 2.0.0"},
       {:jason, ">= 1.4.4 and < 2.0.0"},
-      {:bypass, "~> 2.1", only: :test},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}

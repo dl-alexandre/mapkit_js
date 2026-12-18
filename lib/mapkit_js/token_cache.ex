@@ -47,25 +47,11 @@ defmodule MapkitJS.TokenCache do
 
   @impl true
   def handle_call({:fetch, opts}, _from, state) do
-    now = System.system_time(:second)
     config = Config.load(opts)
 
-    with {:ok, origin} <- Config.normalize_origin(config.origin) do
-      cache_key = Config.cache_key(config, origin)
-
-      if (state.cache_key == cache_key and state.token) &&
-           state.expires_at - now > @refresh_buffer_seconds do
-        {:reply, {:ok, state.token, state.expires_at}, state}
-      else
-        case Token.access_token_with_expiry(opts) do
-          {:ok, token, expires_at} ->
-            new_state = %{token: token, expires_at: expires_at, cache_key: cache_key}
-            {:reply, {:ok, token, expires_at}, new_state}
-
-          {:error, _} = error ->
-            {:reply, error, state}
-        end
-      end
+    with {:ok, origin} <- Config.normalize_origin(config.origin),
+         {:ok, signing_config} <- Config.signing_config(%{config | origin: origin}) do
+      fetch_or_sign(signing_config, state)
     else
       {:error, _} = error -> {:reply, error, state}
     end
@@ -74,6 +60,24 @@ defmodule MapkitJS.TokenCache do
   @impl true
   def handle_call(:clear, _from, _state) do
     {:reply, :ok, %{token: nil, expires_at: 0, cache_key: nil}}
+  end
+
+  defp fetch_or_sign(config, state) do
+    cache_key = :crypto.hash(:sha256, :erlang.term_to_binary(config))
+
+    if state.cache_key == cache_key and
+         state.expires_at - System.system_time(:second) > @refresh_buffer_seconds do
+      {:reply, {:ok, state.token, state.expires_at}, state}
+    else
+      case Token.generate_jwt_with_expiry(config) do
+        {:ok, token, expires_at} ->
+          new_state = %{token: token, expires_at: expires_at, cache_key: cache_key}
+          {:reply, {:ok, token, expires_at}, new_state}
+
+        {:error, _} = error ->
+          {:reply, error, state}
+      end
+    end
   end
 
   defp token_only({:ok, token, _expires_at}), do: {:ok, token}

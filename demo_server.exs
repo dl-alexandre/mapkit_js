@@ -22,42 +22,23 @@ defmodule MapkitJSDemo.Router do
   end
 
   get "/token" do
-    case MapkitJS.authorization_callback_payload(origin: request_origin(conn)) do
+    # The browser cannot choose the domain authorized by a signed token.
+    case MapkitJS.authorization_callback_payload(origin: "127.0.0.1") do
       {:ok, payload} ->
         conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
         |> Plug.Conn.put_resp_content_type("application/json")
         |> Plug.Conn.send_resp(200, Jason.encode!(payload))
 
-      {:error, reason} ->
+      {:error, _reason} ->
         conn
         |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.send_resp(500, Jason.encode!(%{error: inspect(reason)}))
+        |> Plug.Conn.send_resp(500, Jason.encode!(%{error: "Token generation failed"}))
     end
   end
 
   match _ do
     Plug.Conn.send_resp(conn, 404, "not found")
-  end
-
-  defp request_origin(conn) do
-    case Plug.Conn.get_req_header(conn, "origin") do
-      [origin | _] -> origin
-      [] -> local_origin(conn)
-    end
-  end
-
-  defp local_origin(conn) do
-    scheme = Atom.to_string(conn.scheme)
-    host = conn.host
-    port = conn.port
-
-    default_port? = (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
-
-    if default_port? do
-      "#{scheme}://#{host}"
-    else
-      "#{scheme}://#{host}:#{port}"
-    end
   end
 end
 
@@ -72,7 +53,7 @@ end
 
 port = 4002
 
-{:ok, _} = Plug.Cowboy.http(MapkitJSDemo.Router, [], port: port)
+{:ok, _} = Plug.Cowboy.http(MapkitJSDemo.Router, [], ip: {127, 0, 0, 1}, port: port)
 
 IO.puts("MapKit JS demo running at http://127.0.0.1:#{port}")
 IO.puts("Press Ctrl+C twice to stop.")

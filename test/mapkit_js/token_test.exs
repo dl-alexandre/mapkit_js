@@ -49,6 +49,13 @@ defmodule MapkitJS.TokenTest do
           "example.com/path",
           "example.com,,other.example.com",
           "https://example.com:0",
+          "https://example.com:443junk",
+          "https://example.com:/",
+          "https://[example.com]",
+          "127.0.1",
+          "999.999.999.999",
+          "*.127.0.0.1",
+          Enum.join(List.duplicate(String.duplicate("a", 63), 4), "."),
           "ftp://example.com",
           "https://user@example.com",
           "*.com",
@@ -57,6 +64,18 @@ defmodule MapkitJS.TokenTest do
         ] do
       assert {:error, %MapkitJS.Error{}} = Token.generate_jwt(Keyword.put(base, :origin, origin))
     end
+  end
+
+  test "a loopback origin with the demo port signs only the loopback address" do
+    assert {:ok, jwt} =
+             Token.generate_jwt(
+               team_id: "TEAM123",
+               key_id: "KEY456",
+               private_key: TestKey.pem(),
+               origin: "http://127.0.0.1:4002"
+             )
+
+    assert token_payload(jwt)["origin"] == "127.0.0.1"
   end
 
   test "generate_jwt/1 rejects nonpositive or noninteger TTLs" do

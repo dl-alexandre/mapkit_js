@@ -2,7 +2,7 @@
 
 Elixir helper library for generating [MapKit JS](https://developer.apple.com/documentation/mapkitjs) authorization tokens.
 
-It is designed for simple server-side token issuance for browser clients that call `mapkit.init/1`.
+It signs short-lived ES256 JWTs for browser clients that call `mapkit.init/1`. Every token is scoped to `mapkit_js` and restricted by a required domain origin.
 
 ## Installation
 
@@ -11,7 +11,7 @@ Add to your `mix.exs`:
 ```elixir
 defp deps do
   [
-    {:mapkit_js, "~> 0.3.1"}
+    {:mapkit_js, "~> 0.4.0"}
   ]
 end
 ```
@@ -32,21 +32,29 @@ Supported options:
 - `key_id` - Maps key ID
 - `private_key` - inline `.p8` contents
 - `private_key_path` - path to the `.p8` file
-- `origin` - optional exact browser origin to constrain the token
-- `token_ttl_seconds` - defaults to `300`
+- `origin` - required domain or comma-separated domains allowed to use the token
+- `token_ttl_seconds` - positive lifetime in seconds; defaults to `300`
+
+Apple documents exact domains such as `example.com`, wildcard patterns such as `*.example.com`, and comma-separated domain lists. Fully qualified HTTP(S) origins such as `https://example.com/` are accepted and normalized to the domain claim `example.com`. URL paths other than `/`, credentials, and unsupported schemes are rejected. Domain matching follows Apple's token validation; this option isn't an exact scheme-and-port browser-origin allowlist.
+
+Dynamic tokens include `scope: "mapkit_js"`, `origin`, and Unix-second `iat` / `exp` claims. Apple's current dynamic-token documentation requires `exp` but doesn't specify a maximum lifetime; this library defaults to five minutes and rejects nonpositive TTLs. The portal's 30, 90, and 180 day choices apply to static Maps tokens.
+
+See Apple's [Creating a Maps token](https://developer.apple.com/documentation/MapKitJS/creating-a-maps-token) and [Creating and using tokens with Maps Server API](https://developer.apple.com/documentation/applemapsserverapi/creating-and-using-tokens-with-maps-server-api) documentation. This package generates MapKit JS tokens only and never grants the `server_api` scope.
 
 ## Quick Start
 
 ```elixir
-# Generate a token
+# Generate or fetch a cached token for the configured origin
 {:ok, token} = MapkitJS.token()
 
-# Override origin per call
+# Generate a fresh token for a particular domain
 {:ok, token} = MapkitJS.generate_token(origin: "https://example.com")
 
 # Build a payload for a browser-side authorization callback
 {:ok, payload} = MapkitJS.authorization_callback_payload()
 ```
+
+`MapkitJS.token/1` and callback payloads use a cache keyed by the normalized origin and signing configuration. Switching origins won't return a token minted for a different origin. `MapkitJS.generate_token/1` always signs a fresh token.
 
 ## Browser Usage
 
@@ -83,12 +91,6 @@ http://127.0.0.1:4002
 cd mapkit_js
 source .env && elixir test_live.exs
 ```
-
-## Notes
-
-- The `origin` claim must match the browser origin exactly when you use it.
-- GitHub Pages works fine as an origin, for example `https://dl-alexandre.github.io`.
-- Tokens are cached in `MapkitJS.TokenCache` with a 60-second refresh buffer.
 
 ## License
 

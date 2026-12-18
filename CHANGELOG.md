@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+### Breaking
+
+- Require a valid MapKit JS origin when signing tokens. Previously accepted origin-less tokens could not satisfy Apple's current dynamic-token requirements.
+- `origin` claims now normalize URL origins to Apple's documented domain format, including comma-separated domains and `*.` wildcard patterns.
+
+### Changed
+
+- Add the required `scope: "mapkit_js"` claim and reject nonpositive token lifetimes.
+- Key cached tokens to the normalized origin and signing configuration; callback payloads return the same normalized origin as their JWT.
+- Remove the unused Req/Mint/HPAX HTTP dependency chain and declare Jason directly for the demo's JSON response and JWT tests.
+
 ## 0.3.1 (2026-12-18)
 
 ### Security

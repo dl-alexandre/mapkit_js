@@ -1,6 +1,8 @@
 defmodule MapkitJS.Config do
   @moduledoc false
 
+  alias MapkitJS.Error
+
   @default_ttl 5 * 60
 
   defstruct [
@@ -44,6 +46,139 @@ defmodule MapkitJS.Config do
   end
 
   def private_key_pem!(_), do: raise(ArgumentError, "missing :private_key or :private_key_path")
+
+  @doc false
+  @spec normalize_origin(term()) :: {:ok, String.t()} | {:error, Error.t()}
+  def normalize_origin(origin) when is_binary(origin) do
+    if String.valid?(origin) do
+      normalized =
+        origin
+        |> String.split(",", trim: false)
+        |> Enum.map(&String.trim/1)
+
+      with true <- normalized != [] and Enum.all?(normalized, &(&1 != "")),
+           {:ok, origins} <- normalize_origins(normalized) do
+        {:ok, origins |> Enum.uniq() |> Enum.join(",")}
+      else
+        _ -> {:error, Error.invalid_origin(origin)}
+      end
+    else
+      {:error, Error.invalid_origin(origin)}
+    end
+  end
+
+  def normalize_origin(origin), do: {:error, Error.invalid_origin(origin)}
+
+  @doc false
+  @spec cache_key(t(), String.t()) :: term()
+  def cache_key(%__MODULE__{} = config, origin) do
+    private_key_identity =
+      cond do
+        is_binary(config.private_key) -> {:inline, :crypto.hash(:sha256, config.private_key)}
+        is_binary(config.private_key_path) -> private_key_file_identity(config.private_key_path)
+        true -> nil
+      end
+
+    {config.team_id, config.key_id, origin, config.token_ttl_seconds, private_key_identity}
+  end
+
+  defp normalize_origins(origins) do
+    Enum.reduce_while(origins, {:ok, []}, fn origin, {:ok, normalized} ->
+      case normalize_origin_item(origin) do
+        {:ok, value} -> {:cont, {:ok, [value | normalized]}}
+        :error -> {:halt, :error}
+      end
+    end)
+    |> case do
+      {:ok, normalized} -> {:ok, Enum.reverse(normalized)}
+      :error -> :error
+    end
+  end
+
+  defp normalize_origin_item(origin) do
+    if String.starts_with?(String.downcase(origin), ["http://", "https://"]) do
+      normalize_url_origin(origin)
+    else
+      normalize_domain_pattern(origin)
+    end
+  rescue
+    ArgumentError -> :error
+    FunctionClauseError -> :error
+  end
+
+  defp private_key_file_identity(path) do
+    case File.read(path) do
+      {:ok, pem} -> {:file, :crypto.hash(:sha256, pem)}
+      {:error, _reason} -> {:unreadable_file, path}
+    end
+  end
+
+  defp normalize_url_origin(origin) do
+    case URI.parse(origin) do
+      %URI{
+        scheme: scheme,
+        host: host,
+        port: port,
+        path: path,
+        query: nil,
+        fragment: nil,
+        userinfo: nil
+      }
+      when scheme in ["http", "https"] and is_binary(host) and path in [nil, "", "/"] and
+             (is_nil(port) or (port > 0 and port <= 65_535)) ->
+        normalize_domain_pattern(host)
+
+      _ ->
+        :error
+    end
+  end
+
+  defp normalize_domain_pattern("*." <> suffix) do
+    with {:ok, domain} <- normalize_domain(suffix),
+         true <- length(String.split(domain, ".")) >= 2 do
+      {:ok, "*." <> domain}
+    else
+      _ -> :error
+    end
+  end
+
+  defp normalize_domain_pattern(domain), do: normalize_domain(domain)
+
+  defp normalize_domain(domain) do
+    domain = domain |> String.downcase() |> trim_one_trailing_dot()
+
+    cond do
+      valid_ipv4?(domain) -> {:ok, domain}
+      domain == "localhost" -> {:ok, domain}
+      valid_domain?(domain) -> {:ok, domain}
+      true -> :error
+    end
+  end
+
+  defp trim_one_trailing_dot(domain) do
+    if String.ends_with?(domain, ".") do
+      String.slice(domain, 0, String.length(domain) - 1)
+    else
+      domain
+    end
+  end
+
+  defp valid_ipv4?(domain) do
+    case :inet.parse_address(String.to_charlist(domain)) do
+      {:ok, {_, _, _, _}} -> true
+      _ -> false
+    end
+  end
+
+  defp valid_domain?(domain) do
+    labels = String.split(domain, ".")
+
+    length(labels) >= 2 and Enum.all?(labels, &valid_label?/1)
+  end
+
+  defp valid_label?(label) do
+    String.length(label) <= 63 and Regex.match?(~r/\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z/, label)
+  end
 
   defp fetch(kw, key) do
     case Keyword.get(kw, key) do

@@ -8,8 +8,17 @@ defmodule MapkitJS.Error do
   @spec invalid_origin(term()) :: t()
   def invalid_origin(origin) do
     %__MODULE__{
-      message: "invalid origin — expected a fully qualified origin such as https://example.com",
+      message:
+        "invalid origin — expected a domain, wildcard domain, comma-separated list, or HTTP(S) origin URL",
       details: origin
+    }
+  end
+
+  @spec invalid_token_ttl(term()) :: t()
+  def invalid_token_ttl(ttl) do
+    %__MODULE__{
+      message: "invalid token TTL — expected a positive number of seconds",
+      details: ttl
     }
   end
 end

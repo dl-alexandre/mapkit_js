@@ -22,14 +22,14 @@ defmodule MapkitJS do
   Every function also accepts per-call `opts` that override the application config.
   """
 
-  alias MapkitJS.{Config, Token}
+  alias MapkitJS.{Config, Token, TokenCache}
 
   @type opts :: keyword()
 
-  @doc "Return a MapKit JS JWT using the configured token cache behavior."
+  @doc "Return a cached MapKit JS JWT for the selected origin, generating one if needed."
   @spec token(opts) :: {:ok, String.t()} | {:error, term()}
   def token(opts \\ []) do
-    Token.access_token(opts)
+    TokenCache.fetch(opts)
   end
 
   @doc "Generate a new MapKit JS JWT."
@@ -42,13 +42,16 @@ defmodule MapkitJS do
   @spec authorization_callback_payload(opts) :: {:ok, map()} | {:error, term()}
   def authorization_callback_payload(opts \\ []) do
     config = Config.load(opts)
+    token_opts = Keyword.delete(opts, :origin)
 
-    with {:ok, token} <- token(opts) do
+    with {:ok, origin} <- Config.normalize_origin(config.origin),
+         {:ok, token, expires_at} <-
+           TokenCache.fetch_with_expiry(Keyword.put(token_opts, :origin, origin)) do
       {:ok,
        %{
          token: token,
-         expires_in: config.token_ttl_seconds,
-         origin: config.origin
+         expires_in: max(expires_at - System.system_time(:second), 0),
+         origin: origin
        }}
     end
   end

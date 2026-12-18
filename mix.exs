@@ -1,7 +1,7 @@
 defmodule MapkitJS.MixProject do
   use Mix.Project
 
-  @version "0.3.1"
+  @version "0.4.0"
   @source_url "https://github.com/dl-alexandre/mapkit_js"
 
   def project do
@@ -31,11 +31,8 @@ defmodule MapkitJS.MixProject do
 
   defp deps do
     [
-      {:req, ">= 0.6.1 and < 1.0.0"},
       {:jose, ">= 1.11.13 and < 2.0.0"},
-      # Enforce patched HTTP dependencies even when the host app keeps an older lock.
-      {:mint, "~> 1.12", runtime: false},
-      {:hpax, ">= 1.1.1 and < 2.0.0", runtime: false},
+      {:jason, ">= 1.4.4 and < 2.0.0"},
       {:bypass, "~> 2.1", only: :test},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
